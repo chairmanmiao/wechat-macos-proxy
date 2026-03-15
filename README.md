@@ -1,6 +1,7 @@
 # WeChat macOS Proxy
 
-[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://clawhub.ai/skills/wechat-macos-proxy)
+[![Version](https://img.shields.io/badge/version-1.1.1-blue.svg)](https://clawhub.ai/skills/wechat-macos-proxy)
+[![ClawHub](https://img.shields.io/badge/ClawHub-Install-orange.svg)](https://clawhub.ai/skills/wechat-macos-proxy)
 [![macOS](https://img.shields.io/badge/platform-macOS-black.svg)](https://www.apple.com/macos)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -12,15 +13,6 @@
 
 ## 中文
 
-### ✨ 功能特性
-
-- **发送消息** - 给指定联系人发送消息
-- **读取消息** - 截图并分析聊天内容
-- **批量发送** - 从 CSV 文件批量发送消息
-- **聊天记录导出** - 导出聊天记录为 Markdown + 截图
-- **新消息检查** - 检测聊天列表红点
-- **监听模式** - 持续监控新消息（实验性）
-
 ### 📦 安装
 
 #### 方式一：通过 ClawHub 安装（推荐）
@@ -29,13 +21,15 @@
 clawhub install wechat-macos-proxy
 ```
 
-#### 方式二：手动安装
+📎 **ClawHub 页面**: https://clawhub.ai/skills/wechat-macos-proxy
+
+#### 方式二：通过 GitHub 安装
 
 ```bash
-# 1. 克隆仓库
+# 克隆仓库
 git clone https://github.com/chairmanmiao/wechat-macos-proxy.git
 
-# 2. 移动到 OpenClaw skills 目录
+# 移动到 OpenClaw skills 目录
 mv wechat-macos-proxy ~/.openclaw/skills/
 ```
 
