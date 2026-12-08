@@ -3,7 +3,7 @@ name: wechat-macos-proxy
 description: "macOS 微信消息自动化工具。通过 GUI 自动化实现：发送消息给指定联系人、读取聊天内容、监控新消息。适用于需要自动化微信操作的场景，如定时发送、批量回复、消息备份等。依赖 peekaboo 进行屏幕截图和 UI 交互。仅支持 macOS。"
 metadata:
   author: 昆昆猪
-  version: 1.1.0
+  version: 1.1.2
   requires:
     - peekaboo (brew install steipete/tap/peekaboo)
     - jq
@@ -177,6 +177,13 @@ peekaboo permissions
 
 ## 更新日志
 
+- **v1.1.2**
+  - 修复：联系人未打开时仍会发送消息（现在发送前校验聊天对象，无法确认则中止）
+  - 修复：`batch-send` 失败计数恒为 0、末行无换行被丢弃
+  - 修复：`export` 数量参数的算术注入；联系人名含 `/`、`../` 导致的路径问题
+  - 修复：临时目录改为每用户私有（700），不再使用公开可读的 /tmp 固定目录
+  - 修复：`stop` 不再误杀被复用 PID 的无关进程；`listen` 退出时清理 PID 文件
+  - 新增：`tests/test_proxy.sh` 回归测试
 - **v1.1.0** (2025-03-15)
   - 新增 `batch-send` 命令：批量发送消息（支持 CSV 文件）
   - 新增 `export` 命令：导出聊天记录为 Markdown + 截图

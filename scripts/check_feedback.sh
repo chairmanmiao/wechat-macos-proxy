@@ -1,6 +1,9 @@
 #!/bin/bash
 # 查询 wechat-macos-proxy 技能反馈
 
+# 让管道中任一命令失败时 `||` 兜底分支能触发
+set -o pipefail
+
 SKILL_SLUG="wechat-macos-proxy"
 LOG_FILE="/tmp/wechat_proxy_feedback.log"
 

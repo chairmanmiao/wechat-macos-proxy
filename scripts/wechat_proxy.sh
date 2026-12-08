@@ -54,7 +54,37 @@ cmd_test() {
     fi
 }
 
-# 查找联系人并点击
+# 把联系人名转成可安全用于文件名/目录名的字符串（去掉路径分隔符等）
+safe_filename() {
+    local name
+    name=$(printf '%s' "$1" | tr '/\\:*?"<>|' '_')
+    name="${name#"${name%%[!.]*}"}"   # 去掉开头的点，避免 .. 与隐藏文件
+    [ -z "$name" ] && name="_"
+    printf '%s' "$name"
+}
+
+# 校验当前打开的聊天确实是目标联系人（借助 peekaboo see --analyze）。
+# 无法确认时视为失败，避免把消息发给错误的人。
+# 设置 WECHAT_SKIP_VERIFY=1 可跳过（风险自负）。
+verify_chat_opened() {
+    local contact_name="$1"
+    [ "${WECHAT_SKIP_VERIFY:-0}" = "1" ] && return 0
+
+    local shot="$TEMP_DIR/verify_$(date +%s).png"
+    screenshot "$shot" > /dev/null || return 1
+
+    local answer
+    answer=$(peekaboo see --path "$shot" --analyze "当前微信聊天窗口顶部显示的聊天对象名称是否为「${contact_name}」？只回答 YES 或 NO。" 2>/dev/null </dev/null)
+    rm -f "$shot"
+
+    if printf '%s' "$answer" | tr '[:lower:]' '[:upper:]' | grep -q '^[[:space:]]*YES'; then
+        return 0
+    fi
+    log "✗ 无法确认已打开与「$contact_name」的聊天（可设置 WECHAT_SKIP_VERIFY=1 跳过校验）"
+    return 1
+}
+
+# 查找联系人并打开聊天；失败返回非 0
 cmd_find_and_click_chat() {
     local contact_name="$1"
     log "查找联系人: $contact_name"
@@ -64,29 +94,54 @@ cmd_find_and_click_chat() {
     
     # 打开搜索 (Cmd+F)
     log "打开搜索..."
-    peekaboo hotkey --keys "cmd,f" --app "$WECHAT_APP_NAME" 2>/dev/null
+    peekaboo hotkey --keys "cmd,f" --app "$WECHAT_APP_NAME" 2>/dev/null </dev/null
     sleep 0.8
     
     # 输入联系人名称
     log "输入搜索关键词: $contact_name"
-    peekaboo type "$contact_name" --app "$WECHAT_APP_NAME" 2>/dev/null
+    peekaboo type "$contact_name" --app "$WECHAT_APP_NAME" 2>/dev/null </dev/null
     sleep 1
     
-    # 按回车选中搜索结果
+    # 按回车选中第一个搜索结果
     log "选中搜索结果..."
-    peekaboo press return --app "$WECHAT_APP_NAME" 2>/dev/null
+    peekaboo press return --app "$WECHAT_APP_NAME" 2>/dev/null </dev/null
     sleep 0.8
     
-    # 再次按回车确认打开（或点击）
-    log "打开聊天..."
-    peekaboo press return --app "$WECHAT_APP_NAME" 2>/dev/null
-    sleep 1
+    # 旧版会再按一次回车；若输入框里有未发送草稿，第二次回车会把草稿发出去，
+    # 因此默认不再按，需要时设置 WECHAT_DOUBLE_ENTER=1 恢复旧行为
+    if [ "${WECHAT_DOUBLE_ENTER:-0}" = "1" ]; then
+        log "打开聊天..."
+        peekaboo press return --app "$WECHAT_APP_NAME" 2>/dev/null </dev/null
+        sleep 1
+    fi
     
     # 关闭搜索框（如果还在）
-    peekaboo press escape --app "$WECHAT_APP_NAME" 2>/dev/null
+    peekaboo press escape --app "$WECHAT_APP_NAME" 2>/dev/null </dev/null
     sleep 0.5
     
-    log "已尝试打开与 $contact_name 的聊天"
+    if ! verify_chat_opened "$contact_name"; then
+        return 1
+    fi
+    log "已打开与 $contact_name 的聊天"
+    return 0
+}
+
+# 在当前已打开的聊天中输入并发送消息
+type_and_send_message() {
+    local message="$1"
+    
+    # 点击输入框区域（屏幕底部中央）
+    log "聚焦输入框..."
+    peekaboo click --coords 960,750 --app "$WECHAT_APP_NAME" 2>/dev/null </dev/null
+    sleep 0.5
+    
+    log "输入消息: $message"
+    peekaboo type "$message" --app "$WECHAT_APP_NAME" 2>/dev/null </dev/null
+    sleep 0.5
+    
+    log "发送消息..."
+    peekaboo press return --app "$WECHAT_APP_NAME" 2>/dev/null </dev/null
+    sleep 0.5
 }
 
 # 发送消息
@@ -104,24 +159,14 @@ cmd_send() {
     check_peekaboo
     check_wechat_running || exit 1
     
-    # 查找并点击联系人
-    cmd_find_and_click_chat "$contact_name"
+    # 打开并确认聊天；失败则不发送
+    if ! cmd_find_and_click_chat "$contact_name"; then
+        log "✗ 未发送：没有打开目标聊天"
+        exit 1
+    fi
     sleep 1.5
     
-    # 点击输入框区域（屏幕底部中央）
-    log "聚焦输入框..."
-    peekaboo click --coords 960,750 --app "$WECHAT_APP_NAME" 2>/dev/null
-    sleep 0.5
-    
-    # 输入消息
-    log "输入消息: $message"
-    peekaboo type "$message" --app "$WECHAT_APP_NAME" 2>/dev/null
-    sleep 0.5
-    
-    # 发送（使用回车键）
-    log "发送消息..."
-    peekaboo press return --app "$WECHAT_APP_NAME" 2>/dev/null
-    sleep 0.5
+    type_and_send_message "$message"
     log "✓ 消息已发送"
 }
 
@@ -139,11 +184,11 @@ cmd_read() {
     check_wechat_running || exit 1
     
     # 查找并点击联系人
-    cmd_find_and_click_chat "$contact_name"
+    cmd_find_and_click_chat "$contact_name" || exit 1
     sleep 1
     
     # 截图聊天区域
-    local chat_screenshot="$TEMP_DIR/chat_${contact_name}_$(date +%s).png"
+    local chat_screenshot="$TEMP_DIR/chat_$(safe_filename "$contact_name")_$(date +%s).png"
     screenshot "$chat_screenshot"
     
     log "✓ 已截图聊天界面: $chat_screenshot"
@@ -188,6 +233,8 @@ cmd_listen() {
     
     # 创建 PID 文件
     echo $$ > "$TEMP_DIR/listener.pid"
+    trap 'rm -f "$TEMP_DIR/listener.pid"' EXIT
+    trap 'exit 0' INT TERM
     log "监听进程 PID: $$"
     
     log "按 Ctrl+C 停止监听"
@@ -223,11 +270,17 @@ cmd_listen() {
 # 停止监听
 cmd_stop() {
     if [ -f "$TEMP_DIR/listener.pid" ]; then
-        local pid=$(cat "$TEMP_DIR/listener.pid")
-        log "停止监听进程: $pid"
+        local pid
+        pid=$(cat "$TEMP_DIR/listener.pid")
         rm -f "$TEMP_DIR/listener.pid"
-        kill "$pid" 2>/dev/null
-        log "✓ 监听已停止"
+        # PID 可能已被其他进程复用，只终止确实是本脚本的进程
+        if [[ "$pid" =~ ^[0-9]+$ ]] && ps -p "$pid" -o command= 2>/dev/null | grep -q "wechat_proxy.sh"; then
+            log "停止监听进程: $pid"
+            kill "$pid" 2>/dev/null
+            log "✓ 监听已停止"
+        else
+            log "监听进程已不存在（已清理残留 PID 文件）"
+        fi
     else
         log "没有正在运行的监听进程"
     fi
@@ -254,39 +307,45 @@ cmd_batch_send() {
     local success=0
     local failed=0
     
-    # 读取 CSV 文件
-    while IFS=',' read -r contact message; do
+    # 读取 CSV 文件（用 fd 3，避免循环内命令吞掉 stdin；兼容末行无换行）
+    while IFS=',' read -r contact message <&3 || [ -n "$contact" ]; do
+        # 去除前后空白（含 Windows 换行产生的 \r）
+        contact=$(printf '%s' "$contact" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        message=$(printf '%s' "${message:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        
         # 跳过空行和注释行
-        [ -z "$contact" ] && continue
-        [[ "$contact" =~ ^# ]] && continue
+        if [ -z "$contact" ] || [[ "$contact" =~ ^# ]]; then
+            contact=""
+            continue
+        fi
         
         total=$((total + 1))
         
-        # 去除前后空格
-        contact=$(echo "$contact" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-        message=$(echo "$message" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        if [ -z "$message" ]; then
+            failed=$((failed + 1))
+            log "[$total] $contact: 消息为空，已跳过"
+            contact=""
+            continue
+        fi
         
         log "[$total] 发送给 $contact: $message"
         
-        # 发送消息
+        # 打开并确认聊天；失败则不发送
         if cmd_find_and_click_chat "$contact" &>/dev/null; then
             sleep 1.5
-            peekaboo click --coords 960,750 --app "$WECHAT_APP_NAME" 2>/dev/null
-            sleep 0.5
-            peekaboo type "$message" --app "$WECHAT_APP_NAME" 2>/dev/null
-            sleep 0.5
-            peekaboo press return --app "$WECHAT_APP_NAME" 2>/dev/null
+            type_and_send_message "$message" &>/dev/null
             sleep 1
             success=$((success + 1))
             log "  ✓ 发送成功"
         else
             failed=$((failed + 1))
-            log "  ✗ 发送失败"
+            log "  ✗ 发送失败（未能确认打开目标聊天，已跳过）"
         fi
         
+        contact=""
         # 间隔避免触发风控
         sleep 2
-    done < "$csv_file"
+    done 3< "$csv_file"
     
     log ""
     log "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -306,20 +365,28 @@ cmd_export() {
         exit 1
     fi
     
+    # 数量必须是正整数（防止算术表达式注入）
+    if ! [[ "$message_count" =~ ^[0-9]+$ ]] || [ "$message_count" -lt 1 ] || [ "$message_count" -gt 1000 ]; then
+        echo "错误: 消息数量必须是 1-1000 的整数"
+        exit 1
+    fi
+    
     log "导出 $contact_name 的聊天记录（最近 $message_count 条）"
     check_peekaboo
     check_wechat_running || exit 1
     
     # 打开聊天
-    cmd_find_and_click_chat "$contact_name"
+    cmd_find_and_click_chat "$contact_name" || exit 1
     sleep 2
     
-    # 创建导出目录
-    local export_dir="$TEMP_DIR/export/$contact_name"
+    # 创建导出目录（联系人名经过清洗，防止路径穿越）
+    local safe_name
+    safe_name=$(safe_filename "$contact_name")
+    local export_dir="$TEMP_DIR/export/$safe_name"
     mkdir -p "$export_dir"
     
     local timestamp=$(date '+%Y%m%d_%H%M%S')
-    local md_file="$export_dir/${contact_name}_${timestamp}.md"
+    local md_file="$export_dir/${safe_name}_${timestamp}.md"
     
     # Markdown 头部
     cat > "$md_file" << EOF

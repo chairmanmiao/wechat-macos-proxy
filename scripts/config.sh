@@ -13,9 +13,15 @@ CHECK_INTERVAL=5
 # 微信窗口检测超时（秒）
 WECHAT_TIMEOUT=10
 
-# 临时文件目录
-TEMP_DIR="/tmp/wechat_proxy"
-mkdir -p "$TEMP_DIR"
+# 临时文件目录：每用户独立、仅本人可访问（截图与聊天导出含隐私内容）
+# 可通过环境变量 WECHAT_PROXY_TMP 覆盖
+TEMP_DIR="${WECHAT_PROXY_TMP:-${TMPDIR:-/tmp}/wechat_proxy-$(id -u)}"
+TEMP_DIR="${TEMP_DIR%/}"
+if [ -L "$TEMP_DIR" ]; then
+    echo "错误: $TEMP_DIR 是符号链接，拒绝使用" >&2
+    exit 1
+fi
+(umask 077 && mkdir -p "$TEMP_DIR") && chmod 700 "$TEMP_DIR"
 
 # 日志文件
 LOG_FILE="$TEMP_DIR/wechat_proxy.log"

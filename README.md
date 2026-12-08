@@ -1,6 +1,6 @@
 # WeChat macOS Proxy
 
-[![Version](https://img.shields.io/badge/version-1.1.1-blue.svg)](https://clawhub.ai/skills/wechat-macos-proxy)
+[![Version](https://img.shields.io/badge/version-1.1.2-blue.svg)](https://clawhub.ai/skills/wechat-macos-proxy)
 [![ClawHub](https://img.shields.io/badge/ClawHub-Install-orange.svg)](https://clawhub.ai/skills/wechat-macos-proxy)
 [![macOS](https://img.shields.io/badge/platform-macOS-black.svg)](https://www.apple.com/macos)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -148,3 +148,18 @@ clawhub install wechat-macos-proxy
 - [ClawHub 页面](https://clawhub.ai/skills/wechat-macos-proxy)
 - [peekaboo 文档](https://peekaboo.boo)
 - [问题反馈](../../issues)
+
+---
+
+## 安全与行为说明（v1.1.2 起）
+
+- **发送前校验联系人**：`send` / `batch-send` / `read` / `export` 打开聊天后，会用 `peekaboo see --analyze` 确认窗口里确实是目标联系人；无法确认则**不发送**。需要跳过时设置 `WECHAT_SKIP_VERIFY=1`（风险自负）。
+- 搜索选中后默认只按一次回车。如果你的环境需要旧的"两次回车"，设置 `WECHAT_DOUBLE_ENTER=1`（注意：输入框里有未发送草稿时会被发出）。
+- 临时文件（截图、导出）存放在 `$TMPDIR/wechat_proxy-<uid>`，权限 700；可用 `WECHAT_PROXY_TMP` 指定其他目录。
+- `export` 的消息数量必须是 1–1000 的整数。
+
+## 测试
+
+```bash
+tests/test_proxy.sh   # 用假的 peekaboo 验证关键行为，无需微信
+```
